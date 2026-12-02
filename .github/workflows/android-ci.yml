@@ -53,7 +53,7 @@ jobs:
           UNITY_BANNER_PLACEMENT_ID: ${{ secrets.UNITY_BANNER_PLACEMENT_ID }}
           UNITY_INTERSTITIAL_PLACEMENT_ID: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT_ID }}
         run: |
-          : > .env
+          rm -f .env
           [ -n "$UNITY_GAME_ID" ] && printf 'UNITY_GAME_ID=%s\n' "$UNITY_GAME_ID" >> .env || true
           [ -n "$UNITY_BANNER_PLACEMENT_ID" ] && printf 'UNITY_BANNER_PLACEMENT_ID=%s\n' "$UNITY_BANNER_PLACEMENT_ID" >> .env || true
           [ -n "$UNITY_INTERSTITIAL_PLACEMENT_ID" ] && printf 'UNITY_INTERSTITIAL_PLACEMENT_ID=%s\n' "$UNITY_INTERSTITIAL_PLACEMENT_ID" >> .env || true

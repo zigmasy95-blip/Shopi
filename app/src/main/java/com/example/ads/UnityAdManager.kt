@@ -59,7 +59,11 @@ object UnityAdManager {
 
     private fun sanitizeWaterfallPlacement(raw: String): String? {
         val cleaned = raw.trim()
-        if (cleaned.isEmpty() || cleaned.startsWith("BP_", ignoreCase = true)) {
+        if (cleaned.isEmpty() ||
+            cleaned == "YOUR_UNITY_BANNER_PLACEMENT_ID" ||
+            cleaned == "YOUR_UNITY_INTERSTITIAL_PLACEMENT_ID" ||
+            cleaned.startsWith("BP_", ignoreCase = true)
+        ) {
             return null
         }
         return cleaned
