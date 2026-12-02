@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,13 +33,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ads.UnityAdManager
 import com.example.ads.findActivity
+import com.unity3d.ads.UnityAds
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
 
 /**
- * مكوّن بانر إعلاني حقيقي من Unity Ads (غير AdMob):
- * يجرّب معرّفات المواضع القياسية تلقائياً، ويظهر فقط بعد تحميل الإعلان الفعلي.
+ * مكوّن بانر إعلاني عبر Unity Ads (غير AdMob):
+ * يطلب الإعلان فقط عندما يكون معرّف موضع Waterfall مضبوطاً في Secrets ويظهر بعد اكتمال التحميل.
  */
 @Composable
 fun UnityBannerAd(
@@ -49,21 +49,24 @@ fun UnityBannerAd(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val isInitialized by UnityAdManager.isInitialized.collectAsStateWithLifecycle()
+    val placementId = UnityAdManager.bannerPlacementId
 
-    if (!UnityAdManager.isConfigured || !isInitialized || activity == null) {
+    if (placementId == null ||
+        !UnityAdManager.isConfigured ||
+        !isInitialized ||
+        !UnityAds.isInitialized ||
+        activity == null ||
+        !UnityAdManager.isNetworkAvailable(context)
+    ) {
         return
     }
 
-    val candidates = UnityAdManager.bannerPlacementCandidates
-    var candidateIndex by remember { mutableIntStateOf(0) }
-    var isBannerLoaded by remember { mutableStateOf(false) }
+    var isBannerLoaded by remember(placementId) { mutableStateOf(false) }
 
-    val currentPlacementId = candidates.getOrNull(candidateIndex) ?: return
-
-    val bannerView = remember(activity, currentPlacementId) {
+    val bannerView = remember(activity, placementId) {
         BannerView(
             activity,
-            currentPlacementId,
+            placementId,
             UnityBannerSize(320, 50),
         ).apply {
             listener = object : BannerView.Listener() {
@@ -76,19 +79,10 @@ fun UnityBannerAd(
                     errorInfo: BannerErrorInfo?,
                 ) {
                     isBannerLoaded = false
-                    val isMissingPlacement = errorInfo?.errorMessage
-                        ?.contains("Placement not found", ignoreCase = true) == true
-                    if (isMissingPlacement) {
-                        if (candidateIndex + 1 < candidates.size) {
-                            candidateIndex++
-                        } else {
-                            Log.i(
-                                "UnityBannerAd",
-                                "No banner placement found in Unity Dashboard for Game ID ${UnityAdManager.gameId}.",
-                            )
-                            candidateIndex = candidates.size
-                        }
-                    }
+                    Log.i(
+                        "UnityBannerAd",
+                        "Banner not loaded ($placementId): ${errorInfo?.errorMessage.orEmpty()}",
+                    )
                 }
             }
             load()

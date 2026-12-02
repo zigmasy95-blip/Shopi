@@ -3,6 +3,8 @@ package com.example.ads
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import com.example.BuildConfig
 import com.unity3d.ads.IUnityAdsInitializationListener
@@ -16,9 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * مدير الإعلانات عبر Unity Ads (بديل AdMob):
- * - يقرأ معرّف اللعبة UNITY_GAME_ID ومعرّفات المواضع الاختيارية بأمان من BuildConfig.
- * - يدعم التبديل التلقائي بين أسماء المواضع القياسية (Banner_Android / banner، وInterstitial_Android / video)
- *   إذا كان مشروع Unity يستخدم التسمية القديمة أو لم تُنشأ المواضع بعد دون تكرار أخطاء مزعجة.
+ * - يقرأ UNITY_GAME_ID ومعرّفات المواضع من BuildConfig (المُحقنة عبر Secrets).
+ * - لا يخمن أسماء مواضع غير موجودة، ولا يهيئ الحزمة أو يطلب إعلانات قبل إعداد موضع Waterfall صالح
+ *   (غير مواضع المزايدة BP_* التي تتطلب وسيط Mediation).
  */
 object UnityAdManager {
 
@@ -28,63 +30,89 @@ object UnityAdManager {
     private val _isInitialized = MutableStateFlow(false)
     val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
 
-    val bannerPlacementCandidates: List<String> by lazy {
-        listOf(
-            BuildConfig.UNITY_BANNER_PLACEMENT_ID.trim(),
-            "Banner_Android",
-            "banner",
-            "Android_Banner",
-            "DefaultBanner",
-        ).filter { it.isNotEmpty() }.distinct()
-    }
+    val bannerPlacementId: String?
+        get() = sanitizeWaterfallPlacement(BuildConfig.UNITY_BANNER_PLACEMENT_ID)
 
-    private val interstitialPlacementCandidates: List<String> by lazy {
-        listOf(
-            BuildConfig.UNITY_INTERSTITIAL_PLACEMENT_ID.trim(),
-            "Interstitial_Android",
-            "video",
-            "interstitial",
-            "Android_Interstitial",
-            "DefaultInterstitial",
-        ).filter { it.isNotEmpty() }.distinct()
-    }
+    private val interstitialPlacementId: String?
+        get() = sanitizeWaterfallPlacement(BuildConfig.UNITY_INTERSTITIAL_PLACEMENT_ID)
 
     @Volatile
-    private var activeInterstitialPlacement: String? = null
+    private var appContext: Context? = null
     @Volatile
-    private var interstitialCandidateIndex = 0
+    private var isInitializing = false
     @Volatile
     private var interstitialUnavailableForSession = false
     @Volatile
     private var isInterstitialLoading = false
     @Volatile
     private var isInterstitialReady = false
+    private var consecutiveFailures = 0
     private var interactionCount = 0
 
     val gameId: String
         get() = BuildConfig.UNITY_GAME_ID.trim()
 
     val isConfigured: Boolean
-        get() = gameId.isNotEmpty() && gameId != "YOUR_UNITY_GAME_ID"
+        get() = gameId.isNotEmpty() &&
+            gameId != "YOUR_UNITY_GAME_ID" &&
+            (bannerPlacementId != null || interstitialPlacementId != null)
+
+    private fun sanitizeWaterfallPlacement(raw: String): String? {
+        val cleaned = raw.trim()
+        if (cleaned.isEmpty() || cleaned.startsWith("BP_", ignoreCase = true)) {
+            return null
+        }
+        return cleaned
+    }
+
+    fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val capabilities = cm.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     fun initialize(context: Context) {
+        appContext = context.applicationContext
         if (!isConfigured) {
-            Log.i(TAG, "UNITY_GAME_ID is not configured yet in Secrets; skipping Unity Ads init.")
+            val rawBanner = BuildConfig.UNITY_BANNER_PLACEMENT_ID.trim()
+            val rawInterstitial = BuildConfig.UNITY_INTERSTITIAL_PLACEMENT_ID.trim()
+            if (rawBanner.startsWith("BP_", ignoreCase = true) ||
+                rawInterstitial.startsWith("BP_", ignoreCase = true)
+            ) {
+                Log.i(
+                    TAG,
+                    "Unity placement uses Bidding prefix (BP_*), which requires Mediation; skipping direct Unity Ads load.",
+                )
+            } else {
+                Log.i(
+                    TAG,
+                    "Unity Ads Game ID or Waterfall placements not configured in Secrets; skipping init.",
+                )
+            }
             return
         }
         if (UnityAds.isInitialized) {
+            isInitializing = false
             _isInitialized.value = true
             preloadInterstitial()
             return
         }
+        if (isInitializing) return
+        if (!isNetworkAvailable(context)) {
+            Log.i(TAG, "Network unavailable; deferring Unity Ads initialization.")
+            return
+        }
 
+        isInitializing = true
         UnityAds.initialize(
             context.applicationContext,
             gameId,
             BuildConfig.DEBUG,
             object : IUnityAdsInitializationListener {
                 override fun onInitializationComplete() {
-                    Log.d(TAG, "Unity Ads initialized successfully.")
+                    isInitializing = false
                     _isInitialized.value = true
                     preloadInterstitial()
                 }
@@ -93,6 +121,7 @@ object UnityAdManager {
                     error: UnityAds.UnityAdsInitializationError?,
                     message: String?,
                 ) {
+                    isInitializing = false
                     Log.w(TAG, "Unity Ads init failed: $error - $message")
                     _isInitialized.value = false
                 }
@@ -101,16 +130,19 @@ object UnityAdManager {
     }
 
     fun preloadInterstitial() {
-        if (!isConfigured || !_isInitialized.value || interstitialUnavailableForSession || isInterstitialLoading) {
+        val ctx = appContext
+        val placementId = interstitialPlacementId ?: return
+        if (!isConfigured ||
+            !_isInitialized.value ||
+            !UnityAds.isInitialized ||
+            interstitialUnavailableForSession ||
+            isInterstitialLoading
+        ) {
             return
         }
-
-        val placementId = activeInterstitialPlacement
-            ?: interstitialPlacementCandidates.getOrNull(interstitialCandidateIndex)
-            ?: run {
-                interstitialUnavailableForSession = true
-                return
-            }
+        if (ctx != null && !isNetworkAvailable(ctx)) {
+            return
+        }
 
         isInterstitialLoading = true
         UnityAds.load(
@@ -119,7 +151,7 @@ object UnityAdManager {
                 override fun onUnityAdsAdLoaded(loadedPlacementId: String?) {
                     isInterstitialLoading = false
                     isInterstitialReady = true
-                    activeInterstitialPlacement = loadedPlacementId ?: placementId
+                    consecutiveFailures = 0
                 }
 
                 override fun onUnityAdsFailedToLoad(
@@ -133,23 +165,18 @@ object UnityAdManager {
                     val isMissingPlacement = error == UnityAds.UnityAdsLoadError.INVALID_ARGUMENT ||
                         message?.contains("Placement not found", ignoreCase = true) == true
 
-                    if (isMissingPlacement && activeInterstitialPlacement == null) {
-                        interstitialCandidateIndex++
-                        if (interstitialCandidateIndex < interstitialPlacementCandidates.size) {
-                            preloadInterstitial()
-                        } else {
-                            interstitialUnavailableForSession = true
-                            Log.i(
-                                TAG,
-                                "No interstitial placement found in Unity Dashboard for Game ID $gameId. " +
-                                    "Create an Ad Unit (e.g. Interstitial_Android) under Monetization -> Placements.",
-                            )
-                        }
-                    } else if (isMissingPlacement) {
+                    if (isMissingPlacement) {
                         interstitialUnavailableForSession = true
-                        Log.i(TAG, "Interstitial placement '$placementId' not found on Unity server.")
+                        Log.i(
+                            TAG,
+                            "Placement '$placementId' not found on Unity Dashboard; pausing interstitial loads.",
+                        )
                     } else {
+                        consecutiveFailures++
                         Log.w(TAG, "Interstitial failed to load ($placementId): $error - $message")
+                        if (consecutiveFailures >= 2) {
+                            interstitialUnavailableForSession = true
+                        }
                     }
                 }
             },
@@ -157,14 +184,18 @@ object UnityAdManager {
     }
 
     fun maybeShowInterstitial(activity: Activity?) {
-        if (activity == null || !isConfigured || !_isInitialized.value || interstitialUnavailableForSession) {
+        val placementToShow = interstitialPlacementId ?: return
+        if (activity == null || !isConfigured || interstitialUnavailableForSession) {
+            return
+        }
+        if (!_isInitialized.value) {
+            initialize(activity)
             return
         }
         interactionCount++
         if (interactionCount % INTERSTITIAL_TRIGGER_INTERVAL != 0) return
 
-        val placementToShow = activeInterstitialPlacement
-        if (isInterstitialReady && placementToShow != null) {
+        if (isInterstitialReady) {
             isInterstitialReady = false
             UnityAds.show(
                 activity,
