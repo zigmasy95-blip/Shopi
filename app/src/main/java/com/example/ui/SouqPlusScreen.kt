@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.ads.UnityAdManager
+import com.example.ads.findActivity
 import com.example.data.model.Product
 import com.example.data.model.StoreSource
 import com.example.domain.UrlLauncher
@@ -74,6 +76,7 @@ import com.example.ui.components.ProductCard
 import com.example.ui.components.ProductStoreViewer
 import com.example.ui.components.SearchSection
 import com.example.ui.components.TopStoresView
+import com.example.ui.components.UnityBannerAd
 
 @Composable
 fun SouqPlusScreen(
@@ -81,8 +84,13 @@ fun SouqPlusScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val snackbarHostState = remember { SnackbarHostState() }
     val gridState = rememberLazyGridState()
+
+    LaunchedEffect(Unit) {
+        UnityAdManager.initialize(context)
+    }
 
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -143,67 +151,76 @@ fun SouqPlusScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useNavigationRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        windowInsets = WindowInsets.navigationBars,
-                    ) {
-                        NavigationBarItem(
-                            selected = state.activeTab == AppTab.EXPLORE,
-                            onClick = { viewModel.onTabSelected(AppTab.EXPLORE) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (state.activeTab == AppTab.EXPLORE) {
-                                        Icons.Rounded.Storefront
-                                    } else {
-                                        Icons.Outlined.Storefront
-                                    },
-                                    contentDescription = stringResource(R.string.explore_tab),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.explore_tab), maxLines = 1) },
-                            modifier = Modifier.testTag("nav_explore"),
-                        )
-                        NavigationBarItem(
-                            selected = state.activeTab == AppTab.TOP_STORES,
-                            onClick = { viewModel.onTabSelected(AppTab.TOP_STORES) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (state.activeTab == AppTab.TOP_STORES) {
-                                        Icons.Rounded.WorkspacePremium
-                                    } else {
-                                        Icons.Outlined.WorkspacePremium
-                                    },
-                                    contentDescription = stringResource(R.string.top_stores_tab),
-                                )
-                            },
-                            label = { Text(stringResource(R.string.top_stores_tab), maxLines = 1) },
-                            modifier = Modifier.testTag("nav_top_stores"),
-                        )
-                        NavigationBarItem(
-                            selected = state.activeTab == AppTab.FAVORITES,
-                            onClick = { viewModel.onTabSelected(AppTab.FAVORITES) },
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        if (state.favoriteIds.isNotEmpty()) {
-                                            Badge { Text(state.favoriteIds.size.toString()) }
-                                        }
-                                    }
-                                ) {
+                Column {
+                    UnityBannerAd(
+                        modifier = if (useNavigationRail) {
+                            Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    if (!useNavigationRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            windowInsets = WindowInsets.navigationBars,
+                        ) {
+                            NavigationBarItem(
+                                selected = state.activeTab == AppTab.EXPLORE,
+                                onClick = { viewModel.onTabSelected(AppTab.EXPLORE) },
+                                icon = {
                                     Icon(
-                                        imageVector = if (state.activeTab == AppTab.FAVORITES) {
-                                            Icons.Rounded.Favorite
+                                        imageVector = if (state.activeTab == AppTab.EXPLORE) {
+                                            Icons.Rounded.Storefront
                                         } else {
-                                            Icons.Outlined.FavoriteBorder
+                                            Icons.Outlined.Storefront
                                         },
-                                        contentDescription = stringResource(R.string.favorites_tab),
+                                        contentDescription = stringResource(R.string.explore_tab),
                                     )
-                                }
-                            },
-                            label = { Text(stringResource(R.string.favorites_tab), maxLines = 1) },
-                            modifier = Modifier.testTag("nav_favorites"),
-                        )
+                                },
+                                label = { Text(stringResource(R.string.explore_tab), maxLines = 1) },
+                                modifier = Modifier.testTag("nav_explore"),
+                            )
+                            NavigationBarItem(
+                                selected = state.activeTab == AppTab.TOP_STORES,
+                                onClick = { viewModel.onTabSelected(AppTab.TOP_STORES) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (state.activeTab == AppTab.TOP_STORES) {
+                                            Icons.Rounded.WorkspacePremium
+                                        } else {
+                                            Icons.Outlined.WorkspacePremium
+                                        },
+                                        contentDescription = stringResource(R.string.top_stores_tab),
+                                    )
+                                },
+                                label = { Text(stringResource(R.string.top_stores_tab), maxLines = 1) },
+                                modifier = Modifier.testTag("nav_top_stores"),
+                            )
+                            NavigationBarItem(
+                                selected = state.activeTab == AppTab.FAVORITES,
+                                onClick = { viewModel.onTabSelected(AppTab.FAVORITES) },
+                                icon = {
+                                    BadgedBox(
+                                        badge = {
+                                            if (state.favoriteIds.isNotEmpty()) {
+                                                Badge { Text(state.favoriteIds.size.toString()) }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (state.activeTab == AppTab.FAVORITES) {
+                                                Icons.Rounded.Favorite
+                                            } else {
+                                                Icons.Outlined.FavoriteBorder
+                                            },
+                                            contentDescription = stringResource(R.string.favorites_tab),
+                                        )
+                                    }
+                                },
+                                label = { Text(stringResource(R.string.favorites_tab), maxLines = 1) },
+                                modifier = Modifier.testTag("nav_favorites"),
+                            )
+                        }
                     }
                 }
             },
@@ -380,7 +397,10 @@ fun SouqPlusScreen(
                                     ProductCard(
                                         product = product,
                                         isFavorite = product.id in state.favoriteIds,
-                                        onCardClick = { viewModel.onOpenProductInStore(product) },
+                                        onCardClick = {
+                                            viewModel.onOpenProductInStore(product)
+                                            UnityAdManager.maybeShowInterstitial(activity)
+                                        },
                                         onGoToStoreClick = { openProductExternal(product) },
                                         onToggleFavorite = { viewModel.onToggleFavorite(product.id) },
                                     )

@@ -31,4 +31,5 @@
     <string name="remove_from_favorites">إزالة من المفضلة</string>
     <string name="open_external_error">تعذر فتح رابط المتجر في المتصفح</string>
     <string name="sync_feed_title">تحديث الكتالوج</string>
+    <string name="ad_label">إعلان</string>
 </resources>
