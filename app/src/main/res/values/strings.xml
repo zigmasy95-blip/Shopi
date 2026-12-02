@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">سوق بلس</string>
+    <string name="hero_badge">مجمّع المتاجر العالمية</string>
+    <string name="hero_title">كل عروض المتاجر في مكان واحد</string>
+    <string name="hero_subtitle">ابحث وقارن بين Temu وAliExpress وAlibaba وAmazon وShein وانتقل للمتجر بنقرة</string>
+    <string name="search_placeholder">ابحث عن منتج، تصنيف، أو متجر...</string>
+    <string name="clear_search">مسح البحث</string>
+    <string name="recent_searches">عمليات البحث الأخيرة</string>
+    <string name="popular_searches">بحث شائع</string>
+    <string name="clear_history">مسح السجل</string>
+    <string name="all_stores">كل المتاجر</string>
+    <string name="all_categories">الكل</string>
+    <string name="filters_title">تصفية النتائج</string>
+    <string name="reset_filters">إعادة ضبط الفلاتر</string>
+    <string name="sort_label">الترتيب</string>
+    <string name="price_range_label">نطاق السعر (USD)</string>
+    <string name="min_price">الحد الأدنى</string>
+    <string name="max_price">الحد الأقصى</string>
+    <string name="min_rating_label">الحد الأدنى للتقييم</string>
+    <string name="go_to_store">الذهاب إلى المتجر</string>
+    <string name="quick_view">معاينة سريعة</string>
+    <string name="load_more">تحميل المزيد</string>
+    <string name="favorites_tab">المفضلة</string>
+    <string name="top_stores_tab">المواقع الموفرة</string>
+    <string name="explore_tab">استكشف</string>
+    <string name="empty_results_title">لا توجد منتجات مطابقة</string>
+    <string name="empty_results_subtitle">جرّب تعديل كلمات البحث أو إعادة ضبط الفلاتر لعرض جميع العروض</string>
+    <string name="empty_favorites_title">قائمة المفضلة فارغة</string>
+    <string name="empty_favorites_subtitle">اضغط على أيقونة القلب في أي منتج لحفظه والرجوع إليه لاحقاً</string>
+    <string name="add_to_favorites">إضافة للمفضلة</string>
+    <string name="remove_from_favorites">إزالة من المفضلة</string>
+    <string name="open_external_error">تعذر فتح رابط المتجر في المتصفح</string>
+    <string name="sync_feed_title">تحديث الكتالوج</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "سوق بلس",
+  "description": "مجمع تسوق موحد وسريع يعرض منتجات من Temu وAliExpress وAlibaba وAmazon وShein ببحث ذكي وفلاتر فورية وروابط مباشرة بدون قاعدة بيانات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
