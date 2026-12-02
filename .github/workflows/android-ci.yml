@@ -1,0 +1,74 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Ensure debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Configure optional environment variables
+        env:
+          UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
+          UNITY_BANNER_PLACEMENT_ID: ${{ secrets.UNITY_BANNER_PLACEMENT_ID }}
+          UNITY_INTERSTITIAL_PLACEMENT_ID: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT_ID }}
+        run: |
+          : > .env
+          [ -n "$UNITY_GAME_ID" ] && printf 'UNITY_GAME_ID=%s\n' "$UNITY_GAME_ID" >> .env || true
+          [ -n "$UNITY_BANNER_PLACEMENT_ID" ] && printf 'UNITY_BANNER_PLACEMENT_ID=%s\n' "$UNITY_BANNER_PLACEMENT_ID" >> .env || true
+          [ -n "$UNITY_INTERSTITIAL_PLACEMENT_ID" ] && printf 'UNITY_INTERSTITIAL_PLACEMENT_ID=%s\n' "$UNITY_INTERSTITIAL_PLACEMENT_ID" >> .env || true
+
+      - name: Build Debug APK & Run Unit Tests
+        run: |
+          chmod +x gradlew || true
+          if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            ./gradlew :app:assembleDebug :app:testDebugUnitTest --tests "com.example.SearchNormalizerTest" --stacktrace
+          else
+            gradle :app:assembleDebug :app:testDebugUnitTest --tests "com.example.SearchNormalizerTest" --stacktrace
+          fi
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: souqplus-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
